@@ -142,11 +142,12 @@ async function api(url, opts = {}) {
 async function boot() {
   const s = await api('/api/session');
   setupMode = s.setup;
-  if (s.user) showApp(); else showLogin();
+  if (s.user) showApp(); else showLogin(s.error);
 }
 
-function showLogin() {
+function showLogin(error) {
   clearTimeout(pollTimer);
+  $('#loginMsg').innerHTML = error ? `<span class="err">${esc(error)}</span>` : '';
   $('#appView').hidden = true; $('#hdr').hidden = true; $('#loginView').hidden = false;
   $('#loginTitle').textContent = setupMode ? 'First-time setup' : 'Log in';
   $('#loginBtn').textContent = setupMode ? 'Create account' : 'Log in';

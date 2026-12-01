@@ -69,9 +69,22 @@ function setCookie(req, res, name, value, maxAgeSec) {
 }
 
 // ---------- Password storage ----------
-function readAuth() {
-  try { return JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8')); } catch { return null; }
+// { auth } when set up, { auth: null } when no file (setup mode), { auth: null, error } when the file is unusable.
+function loadAuth() {
+  let raw;
+  try {
+    raw = fs.readFileSync(AUTH_FILE, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return { auth: null };
+    return { auth: null, error: `Can't read ${AUTH_FILE} (${e.code}). Fix its owner/permissions (container runs as uid ${process.getuid?.()}) or delete it to reset the login.` };
+  }
+  try {
+    const a = JSON.parse(raw);
+    if (typeof a.username === 'string' && typeof a.salt === 'string' && typeof a.hash === 'string') return { auth: a };
+  } catch { /* fall through */ }
+  return { auth: null, error: `${AUTH_FILE} is corrupt. Delete it to reset the login.` };
 }
+const readAuth = () => loadAuth().auth;
 function hashPassword(password, salt = crypto.randomBytes(16)) {
   const hash = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
   return { salt: b64u(salt), hash: b64u(hash) };
@@ -152,19 +165,23 @@ app.get('/healthz', (_req, res) => res.send('ok'));
 
 // --- App login ---
 app.get('/api/session', (req, res) => {
-  res.json({ setup: !readAuth(), user: currentUser(req) });
+  const { auth, error } = loadAuth();
+  res.json({ setup: !auth && !error, error: error || null, user: currentUser(req) });
 });
 
 app.post('/api/setup', (req, res) => {
   const { username, password } = req.body || {};
-  if (readAuth()) return res.status(409).json({ error: 'Already set up' });
+  const st = loadAuth();
+  if (st.error) return res.status(500).json({ error: st.error });
+  if (st.auth) return res.status(409).json({ error: 'Already set up' });
   if (!username?.trim() || !password) return res.status(400).json({ error: 'Username and password required' });
   if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
   const auth = { username: username.trim(), ...hashPassword(password) };
   try {
     fs.writeFileSync(AUTH_FILE, JSON.stringify(auth), { mode: 0o600, flag: 'wx' });
-  } catch {
-    return res.status(409).json({ error: 'Already set up' });
+  } catch (e) {
+    if (e.code === 'EEXIST') return res.status(409).json({ error: 'Already set up' });
+    return res.status(500).json({ error: `Can't write ${AUTH_FILE} (${e.code}). Check that ${DATA_DIR} is writable.` });
   }
   console.log(`Account "${auth.username}" created.`);
   startSession(req, res, auth);
@@ -172,7 +189,8 @@ app.post('/api/setup', (req, res) => {
 });
 
 app.post('/api/login', (req, res) => {
-  const auth = readAuth();
+  const { auth, error } = loadAuth();
+  if (error) return res.status(500).json({ error });
   if (!auth) return res.status(409).json({ error: 'Setup required' });
   if (tooManyFailures(req.ip)) return res.status(429).json({ error: 'Too many attempts, try again later' });
   const { username = '', password = '' } = req.body || {};
@@ -305,5 +323,7 @@ app.get('/api/jobs', (_req, res) => res.json([...jobs.values()].reverse()));
 
 app.listen(PORT, () => {
   console.log(`YT uploader on :${PORT}  videos=${VIDEO_DIR}  data=${DATA_DIR}  defaultPrivacy=${DEFAULT_PRIVACY}`);
-  if (!readAuth()) console.log('No account yet: open the app to create one.');
+  const st = loadAuth();
+  if (st.error) console.error(st.error);
+  else if (!st.auth) console.log('No account yet: open the app to create one.');
 });
