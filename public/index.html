@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YT Uploader</title>
+<style>
+  :root {
+    --bg: #f6f6f7; --card: #fff; --text: #18181b; --muted: #6b7280;
+    --border: #e4e4e7; --accent: #e11d2e; --accent-text: #fff; --ok: #16a34a; --err: #dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f0f11; --card: #1a1a1d; --text: #f4f4f5; --muted: #a1a1aa;
+      --border: #2e2e33; --accent: #ef4444;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--card); position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; }
+  .hdr-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: 1fr; }
+  @media (min-width: 860px) { main { grid-template-columns: 1.2fr 1fr; align-items: start; } #formCard { position: sticky; top: 72px; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .muted { color: var(--muted); font-size: 13px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .crumbs { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 14px; }
+  .crumbs button { background: none; color: var(--accent); padding: 2px 4px; font-weight: 500; }
+  .crumbs button:last-child { color: var(--text); cursor: default; }
+  .file { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); cursor: pointer; min-height: 52px; }
+  .file:last-child { border-bottom: 0; }
+  .file:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  .file.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 3px 0 var(--accent); }
+  .file .name { word-break: break-all; font-weight: 500; display: flex; gap: 10px; align-items: center; }
+  .file .meta { white-space: nowrap; text-align: right; }
+  .ico { flex: none; width: 18px; height: 18px; color: var(--muted); }
+  .dir .ico { color: var(--accent); }
+  form { padding: 16px; display: grid; gap: 14px; }
+  label { display: grid; gap: 6px; font-weight: 500; font-size: 14px; }
+  input[type=text], input[type=password], textarea { width: 100%; font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+  textarea { min-height: 80px; resize: vertical; }
+  fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 0; }
+  legend { font-weight: 500; font-size: 14px; padding: 0 4px; }
+  .radio { display: flex; align-items: center; gap: 8px; font-weight: 400; padding: 4px 0; }
+  button, .btn { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 11px 16px; background: var(--accent); color: var(--accent-text); cursor: pointer; text-decoration: none; display: inline-block; text-align: center; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .ghost { background: transparent; color: var(--text); border: 1px solid var(--border); padding: 7px 12px; font-weight: 500; }
+  .btn.sm { padding: 7px 12px; }
+  .empty { padding: 24px 16px; text-align: center; }
+  .job { padding: 12px 16px; border-bottom: 1px solid var(--border); display: grid; gap: 6px; }
+  .bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  .ok { color: var(--ok); } .err { color: var(--err); }
+  a { color: var(--accent); }
+  #loginView { max-width: 380px; margin: 48px auto; padding: 0 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>YT Uploader</h1>
+  <div class="hdr-actions" id="hdr" hidden>
+    <span id="yt"></span>
+    <button class="ghost" id="logout" type="button">Log out</button>
+  </div>
+</header>
+
+<!-- Login / first-time setup -->
+<div id="loginView" hidden>
+  <section class="card">
+    <h2 id="loginTitle">Log in</h2>
+    <form id="loginForm">
+      <p class="muted" id="setupNote" hidden style="margin:0">No account yet. Create the username and password for this app.</p>
+      <label>Username <input type="text" id="lUser" autocomplete="username" required autocapitalize="off"></label>
+      <label>Password <input type="password" id="lPass" autocomplete="current-password" required></label>
+      <label id="lPass2Wrap" hidden>Confirm password <input type="password" id="lPass2" autocomplete="new-password"></label>
+      <button type="submit" id="loginBtn">Log in</button>
+      <div id="loginMsg" class="muted"></div>
+    </form>
+  </section>
+</div>
+
+<main id="appView" hidden>
+  <section class="card">
+    <h2><span>Files</span><button class="ghost" id="refresh" type="button">Refresh</button></h2>
+    <nav class="crumbs" id="crumbs"></nav>
+    <ul id="files"><li class="empty muted">Loading…</li></ul>
+  </section>
+
+  <div style="display:grid;gap:16px">
+    <section class="card" id="formCard">
+      <h2>Upload</h2>
+      <form id="form">
+        <div class="muted" id="selName" style="word-break:break-all">Select a file</div>
+        <label>Title <input type="text" id="title" maxlength="100" required></label>
+        <label>Description <textarea id="desc"></textarea></label>
+        <fieldset>
+          <legend>Visibility</legend>
+          <label class="radio"><input type="radio" name="privacy" value="private" checked> Private</label>
+          <label class="radio"><input type="radio" name="privacy" value="unlisted"> Unlisted</label>
+          <label class="radio"><input type="radio" name="privacy" value="public"> Public</label>
+        </fieldset>
+        <fieldset>
+          <legend>Audience</legend>
+          <label class="radio"><input type="radio" name="kids" value="no" checked> No, it's not made for kids</label>
+          <label class="radio"><input type="radio" name="kids" value="yes"> Yes, it's made for kids</label>
+        </fieldset>
+        <button id="submit" type="submit" disabled>Upload</button>
+        <div id="formMsg" class="muted"></div>
+      </form>
+    </section>
+
+    <section class="card" id="jobsCard" hidden>
+      <h2>Uploads</h2>
+      <div id="jobs"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let selected = null, linked = false, cwd = '', setupMode = false, pollTimer = null, defaultPrivacy = 'private';
+
+const ICON_DIR = '<svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>';
+const ICON_FILE = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3z"/></svg>';
+const fmtSize = (b) => { const u = ['B','KB','MB','GB','TB']; let i = 0; while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; } return `${b.toFixed(i ? 1 : 0)} ${u[i]}`; };
+const baseName = (p) => p.split('/').pop();
+const stripExt = (n) => n.replace(/\.[^.]+$/, '');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+async function api(url, opts = {}) {
+  const r = await fetch(url, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && !url.startsWith('/api/login')) { showLogin(); throw new Error('Not logged in'); }
+  if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+  return d;
+}
+
+// ---- App login ----
+async function boot() {
+  const s = await api('/api/session');
+  setupMode = s.setup;
+  if (s.user) showApp(); else showLogin();
+}
+
+function showLogin() {
+  clearTimeout(pollTimer);
+  $('#appView').hidden = true; $('#hdr').hidden = true; $('#loginView').hidden = false;
+  $('#loginTitle').textContent = setupMode ? 'First-time setup' : 'Log in';
+  $('#loginBtn').textContent = setupMode ? 'Create account' : 'Log in';
+  $('#setupNote').hidden = !setupMode;
+  $('#lPass2Wrap').hidden = !setupMode;
+  $('#lPass').autocomplete = setupMode ? 'new-password' : 'current-password';
+  $('#lUser').focus();
+}
+
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = $('#lUser').value, password = $('#lPass').value;
+  if (setupMode && password !== $('#lPass2').value) { $('#loginMsg').innerHTML = '<span class="err">Passwords don\'t match</span>'; return; }
+  try {
+    await api(setupMode ? '/api/setup' : '/api/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+    $('#lPass').value = $('#lPass2').value = ''; $('#loginMsg').textContent = '';
+    setupMode = false;
+    showApp();
+  } catch (err) { $('#loginMsg').innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+});
+
+$('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }); showLogin(); });
+
+function showApp() {
+  $('#loginView').hidden = true; $('#appView').hidden = false; $('#hdr').hidden = false;
+  loadStatus(); loadFiles(cwd); pollJobs();
+}
+
+// ---- YouTube link ----
+async function loadStatus() {
+  const s = await api('/api/status');
+  linked = s.linked;
+  if (defaultPrivacy !== s.defaultPrivacy || !selected) {
+    defaultPrivacy = s.defaultPrivacy;
+    document.querySelector(`input[name=privacy][value=${defaultPrivacy}]`).checked = true;
+  }
+  $('#yt').innerHTML = !s.configured
+    ? '<span class="err muted">Google OAuth not configured</span>'
+    : linked ? '<button class="ghost" id="unlink" type="button">Unlink YouTube</button>'
+             : '<a class="btn sm" href="/auth">Connect YouTube</a>';
+  $('#unlink')?.addEventListener('click', async () => {
+    if (!confirm('Unlink YouTube account?')) return;
+    await api('/api/youtube/unlink', { method: 'POST' }); loadStatus();
+  });
+  updateSubmit();
+}
+
+// ---- Files ----
+async function loadFiles(dir = cwd) {
+  const ul = $('#files');
+  let d;
+  try { d = await api(`/api/files?dir=${encodeURIComponent(dir)}`); }
+  catch (err) {
+    if (dir) return loadFiles(''); // folder vanished: go back to root
+    ul.innerHTML = `<li class="empty err">${esc(err.message)}</li>`; return;
+  }
+  cwd = d.dir;
+  renderCrumbs();
+  const up = cwd ? `<li class="file dir" data-dir="${esc(cwd.split('/').slice(0, -1).join('/'))}" tabindex="0"><span class="name">${ICON_DIR} ..</span></li>` : '';
+  if (!d.items.length) { ul.innerHTML = up + '<li class="empty muted">No videos or folders here</li>'; return; }
+  ul.innerHTML = up + d.items.map((f) => f.type === 'dir'
+    ? `<li class="file dir" data-dir="${esc(f.path)}" tabindex="0"><span class="name">${ICON_DIR}${esc(f.name)}</span></li>`
+    : `<li class="file${f.path === selected ? ' sel' : ''}" data-path="${esc(f.path)}" tabindex="0">
+        <span class="name">${ICON_FILE}${esc(f.name)}</span>
+        <span class="meta muted">${fmtSize(f.size)}<br>${new Date(f.mtime).toLocaleDateString()}</span>
+      </li>`).join('');
+}
+
+function renderCrumbs() {
+  const parts = cwd ? cwd.split('/') : [];
+  const btns = ['<button type="button" data-dir="">Videos</button>'];
+  parts.forEach((p, i) => btns.push(`<span class="muted">/</span><button type="button" data-dir="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`));
+  $('#crumbs').innerHTML = btns.join('');
+}
+$('#crumbs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.dir !== cwd) loadFiles(b.dataset.dir); });
+
+function select(p) {
+  selected = p;
+  document.querySelectorAll('.file').forEach((el) => el.classList.toggle('sel', el.dataset.path === p));
+  $('#selName').textContent = p;
+  $('#title').value = stripExt(baseName(p));
+  $('#formMsg').textContent = '';
+  updateSubmit();
+  if (matchMedia('(max-width: 859px)').matches) $('#formCard').scrollIntoView({ behavior: 'smooth' });
+}
+
+function activate(li) {
+  if (!li) return;
+  if (li.dataset.dir !== undefined) loadFiles(li.dataset.dir);
+  else if (li.dataset.path) select(li.dataset.path);
+}
+$('#files').addEventListener('click', (e) => activate(e.target.closest('.file')));
+$('#files').addEventListener('keydown', (e) => { if (e.key === 'Enter') activate(e.target.closest('.file')); });
+$('#refresh').addEventListener('click', () => loadFiles(cwd));
+
+function updateSubmit() {
+  $('#submit').disabled = !(selected && linked);
+  if (selected && !linked) $('#formMsg').textContent = 'Connect YouTube to upload.';
+}
+
+// ---- Upload ----
+$('#form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = {
+    file: selected,
+    title: $('#title').value,
+    description: $('#desc').value,
+    privacy: document.querySelector('input[name=privacy]:checked').value,
+    madeForKids: document.querySelector('input[name=kids]:checked').value === 'yes',
+  };
+  $('#submit').disabled = true;
+  try {
+    await api('/api/upload', { method: 'POST', body: JSON.stringify(body) });
+    $('#formMsg').textContent = 'Upload started.';
+    $('#desc').value = '';
+    pollJobs();
+  } catch (err) {
+    $('#formMsg').innerHTML = `<span class="err">${esc(err.message)}</span>`;
+  } finally { $('#submit').disabled = false; }
+});
+
+async function pollJobs() {
+  clearTimeout(pollTimer);
+  let jobs;
+  try { jobs = await api('/api/jobs'); } catch { return; }
+  $('#jobsCard').hidden = !jobs.length;
+  $('#jobs').innerHTML = jobs.map((j) => {
+    const pct = j.total ? Math.round((j.bytes / j.total) * 100) : 0;
+    const status = j.status === 'done'
+      ? `<span class="ok">Done</span> · <a href="https://youtu.be/${esc(j.videoId)}" target="_blank" rel="noopener">Open</a>`
+      : j.status === 'error' ? `<span class="err">${esc(j.error)}</span>` : `${pct}%`;
+    return `<div class="job"><div style="word-break:break-all">${esc(j.file)}</div>
+      <div class="bar"><i style="width:${pct}%"></i></div><div class="muted">${status}</div></div>`;
+  }).join('');
+  if (jobs.some((j) => j.status === 'uploading')) pollTimer = setTimeout(pollJobs, 1000);
+}
+
+boot();
+</script>
+</body>
+</html>

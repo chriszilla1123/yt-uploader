@@ -1,0 +1,8 @@
+node_modules
+data
+videos
+.env
+tokens.json
+.git
+docker-compose.yml
+*.md

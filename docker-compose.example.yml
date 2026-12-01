@@ -1,0 +1,15 @@
+# Copy to docker-compose.yml and adjust. Secrets go in .env (see .env.example).
+services:
+  yt-uploader:
+    build: .
+    # image: <registry>/yt-uploader:<tag>
+    container_name: yt-uploader
+    restart: unless-stopped
+    # Run as the owner of your video files (id -u / id -g). /data must be writable by this user.
+    # user: "<uid>:<gid>"
+    env_file: .env
+    ports:
+      - "3000:3000"   # or drop this and attach to your reverse proxy's network
+    volumes:
+      - <videos-path>:/videos:ro   # folder (with subfolders) to browse
+      - ./data:/data                 # login hash + YouTube tokens
