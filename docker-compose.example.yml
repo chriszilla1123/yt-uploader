@@ -1,8 +1,8 @@
 # Copy to docker-compose.yml and adjust. Secrets go in .env (see .env.example).
 services:
   yt-uploader:
-    build: .
-    # image: <registry>/yt-uploader:<tag>
+    image: chriszilla1123/yt-uploader:latest
+    # build: .   # build from source instead of pulling
     container_name: yt-uploader
     restart: unless-stopped
     # Run as the owner of your video files (id -u / id -g). /data must be writable by this user.

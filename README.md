@@ -8,7 +8,7 @@ Form defaults: title = filename without extension, visibility = `DEFAULT_PRIVACY
 ```sh
 cp .env.example .env                                  # fill in secrets
 cp docker-compose.example.yml docker-compose.yml      # set your video path
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open the app → first visit asks you to create a username/password → **Connect YouTube**.
