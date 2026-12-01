@@ -25,7 +25,7 @@ All config is via environment variables (see `.env.example`).
 | `DEFAULT_PRIVACY` | no | `private` (default), `unlisted`, `public` |
 | `REDIRECT_URI` | no | Defaults to `<scheme>://<host>/oauth2callback` from the request |
 | `TRUST_PROXY` | no | Express trust-proxy setting; default trusts loopback + private networks |
-| `VIDEO_DIR` / `DATA_DIR` / `PORT` | no | Image defaults: `/videos`, `/data`, `3000` |
+| `VIDEO_DIR` / `DATA_DIR` / `PORT` | no | Image defaults: `/videos`, `/data`, `44435` |
 
 Volumes: mount your videos at `/videos` (read-only is fine) and a writable folder at `/data`.
 `/data` holds `auth.json` (scrypt password hash) and `tokens.json` (YouTube refresh token). Back it up / keep it private.
@@ -49,7 +49,7 @@ Google only accepts HTTPS or `localhost` redirect URIs. The redirect happens in 
 
 ## Reverse proxy
 
-Point the proxy at `http://yt-uploader:3000` (or the host port). Forward `Host` and `X-Forwarded-Proto` (default in Nginx Proxy Manager, Traefik, Caddy).
+Point the proxy at `http://yt-uploader:44435` (or the host port). Forward `Host` and `X-Forwarded-Proto` (default in Nginx Proxy Manager, Traefik, Caddy).
 Cookies are marked `Secure` automatically when the request came in over HTTPS.
 No large upload-size limit is needed on the proxy: files go from the server's disk to YouTube, not through the browser.
 

@@ -1,7 +1,7 @@
 FROM node:22-alpine
 
 ENV NODE_ENV=production \
-    PORT=3000 \
+    PORT=44435 \
     VIDEO_DIR=/videos \
     DATA_DIR=/data
 
@@ -14,7 +14,7 @@ COPY public ./public
 RUN mkdir -p /data /videos && chown node:node /data
 USER node
 
-EXPOSE 3000
+EXPOSE 44435
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
   CMD wget -qO- http://127.0.0.1:${PORT}/healthz || exit 1

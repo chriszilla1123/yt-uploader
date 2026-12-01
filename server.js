@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
-const PORT = Number(env.PORT) || 3000;
+const PORT = Number(env.PORT) || 44435;
 const VIDEO_DIR = path.resolve(env.VIDEO_DIR || path.join(__dirname, 'videos'));
 const DATA_DIR = path.resolve(env.DATA_DIR || path.join(__dirname, 'data'));
 const PRIVACY_VALUES = ['private', 'unlisted', 'public'];

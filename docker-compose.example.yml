@@ -19,7 +19,7 @@ services:
       # Optional: force one OAuth return URL instead of using the request's host
       # REDIRECT_URI: https://<your-host>/oauth2callback
     ports:
-      - "3000:3000"   # or drop this and attach to your reverse proxy's network
+      - "44435:44435"   # or drop this and attach to your reverse proxy's network
     volumes:
       - /storage/Youtube:/videos:ro   # folder (with subfolders) to browse
       - /config/yt-uploader:/data     # login hash + YouTube tokens (must be writable by uid 1000)
