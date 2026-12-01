@@ -1,15 +1,25 @@
-# Copy to docker-compose.yml and adjust. Secrets go in .env (see .env.example).
+# Works with `docker compose` (values from .env) or a Portainer stack (values from its Environment variables).
 services:
   yt-uploader:
     image: chriszilla1123/yt-uploader:latest
     # build: .   # build from source instead of pulling
     container_name: yt-uploader
     restart: unless-stopped
-    # Run as the owner of your video files (id -u / id -g). /data must be writable by this user.
-    # user: "<uid>:<gid>"
-    env_file: .env
+    # Must be able to read the videos and write /data.
+    user: "1000:1000"
+    environment:
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      SESSION_SECRET: ${SESSION_SECRET}
+      # Visibility preselected in the upload form (can still be changed per upload):
+      #   private  - only you (default if unset or invalid)
+      #   unlisted - anyone with the link
+      #   public   - everyone
+      DEFAULT_PRIVACY: ${DEFAULT_PRIVACY:-private}
+      # Optional: force one OAuth return URL instead of using the request's host
+      # REDIRECT_URI: https://<your-host>/oauth2callback
     ports:
       - "3000:3000"   # or drop this and attach to your reverse proxy's network
     volumes:
-      - <videos-path>:/videos:ro   # folder (with subfolders) to browse
-      - ./data:/data                 # login hash + YouTube tokens
+      - /storage/Youtube:/videos:ro   # folder (with subfolders) to browse
+      - /config/yt-uploader:/data     # login hash + YouTube tokens (must be writable by uid 1000)

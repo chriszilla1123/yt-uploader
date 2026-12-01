@@ -7,7 +7,8 @@ Form defaults: title = filename without extension, visibility = `DEFAULT_PRIVACY
 
 ```sh
 cp .env.example .env                                  # fill in secrets
-cp docker-compose.example.yml docker-compose.yml      # set your video path
+cp docker-compose.example.yml docker-compose.yml      # adjust paths if needed
+sudo mkdir -p /config/yt-uploader && sudo chown 1000:1000 /config/yt-uploader
 docker compose up -d
 ```
 
