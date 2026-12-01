@@ -7,12 +7,12 @@
 <style>
   :root {
     --bg: #f6f6f7; --card: #fff; --text: #18181b; --muted: #6b7280;
-    --border: #e4e4e7; --accent: #e11d2e; --accent-text: #fff; --ok: #16a34a; --err: #dc2626;
+    --border: #e4e4e7; --accent: #e11d2e; --accent-text: #fff; --ok: #16a34a; --err: #dc2626; --warn: #b45309;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #0f0f11; --card: #1a1a1d; --text: #f4f4f5; --muted: #a1a1aa;
-      --border: #2e2e33; --accent: #ef4444;
+      --border: #2e2e33; --accent: #ef4444; --warn: #f59e0b;
     }
   }
   * { box-sizing: border-box; }
@@ -54,7 +54,11 @@
   .job { padding: 12px 16px; border-bottom: 1px solid var(--border); display: grid; gap: 6px; }
   .bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
   .bar > i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .3s; }
-  .ok { color: var(--ok); } .err { color: var(--err); }
+  .ok { color: var(--ok); } .err { color: var(--err); } .warn { color: var(--warn); }
+  .bar.proc > i { background: var(--warn); }
+  .bar.failed > i { background: var(--err); }
+  .bar.indet > i { width: 30% !important; animation: indet 1.4s ease-in-out infinite; }
+  @keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
   a { color: var(--accent); }
   #loginView { max-width: 380px; margin: 48px auto; padding: 0 16px; }
 </style>
@@ -128,6 +132,7 @@ const ICON_DIR = '<svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path
 const ICON_FILE = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3z"/></svg>';
 const fmtSize = (b) => { const u = ['B','KB','MB','GB','TB']; let i = 0; while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; } return `${b.toFixed(i ? 1 : 0)} ${u[i]}`; };
 const baseName = (p) => p.split('/').pop();
+const fmtDur = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? '<1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`; };
 const stripExt = (n) => n.replace(/\.[^.]+$/, '');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
@@ -187,7 +192,8 @@ async function loadStatus() {
   }
   $('#yt').innerHTML = !s.configured
     ? '<span class="err muted">Google OAuth not configured</span>'
-    : linked ? '<button class="ghost" id="unlink" type="button">Unlink YouTube</button>'
+    : linked ? (s.canReadStatus ? '' : '<a class="btn sm" href="/auth" title="Needed to show processing status">Reconnect YouTube</a> ')
+               + '<button class="ghost" id="unlink" type="button">Unlink YouTube</button>'
              : '<a class="btn sm" href="/auth">Connect YouTube</a>';
   $('#unlink')?.addEventListener('click', async () => {
     if (!confirm('Unlink YouTube account?')) return;
@@ -276,14 +282,31 @@ async function pollJobs() {
   try { jobs = await api('/api/jobs'); } catch { return; }
   $('#jobsCard').hidden = !jobs.length;
   $('#jobs').innerHTML = jobs.map((j) => {
-    const pct = j.total ? Math.round((j.bytes / j.total) * 100) : 0;
-    const status = j.status === 'done'
-      ? `<span class="ok">Done</span> · <a href="https://youtu.be/${esc(j.videoId)}" target="_blank" rel="noopener">Open</a>`
-      : j.status === 'error' ? `<span class="err">${esc(j.error)}</span>` : `${pct}%`;
+    const link = j.videoId ? ` · <a href="https://studio.youtube.com/video/${esc(j.videoId)}/edit" target="_blank" rel="noopener">Studio</a>` : '';
+    let pct = j.total ? Math.round((j.bytes / j.total) * 100) : 0, cls = '', status;
+    if (j.status === 'uploading') {
+      status = `Uploading ${pct}%`;
+    } else if (j.status === 'processing') {
+      const p = j.processing || {};
+      pct = p.partsTotal ? Math.round((p.partsProcessed / p.partsTotal) * 100) : 0;
+      cls = p.partsTotal ? 'proc' : 'proc indet';
+      const left = p.timeLeftMs ? ` · ~${fmtDur(p.timeLeftMs)} left` : '';
+      status = `<span class="warn">Processing on YouTube${p.partsTotal ? ` ${pct}%` : '…'}</span>${left}${link}`;
+    } else if (j.status === 'uploaded') {
+      status = `<span class="warn">Uploaded</span> · ${esc(j.note || 'processing status unknown')}${link}`;
+    } else if (j.status === 'done') {
+      pct = 100;
+      status = `<span class="ok">Done</span> · <a href="https://youtu.be/${esc(j.videoId)}" target="_blank" rel="noopener">Watch</a>${link}`;
+    } else {
+      cls = 'failed';
+      status = `<span class="err">${esc(j.error)}</span>${link}`;
+    }
+    if (j.status === 'processing' && j.note) status += `<br>${esc(j.note)}`;
     return `<div class="job"><div style="word-break:break-all">${esc(j.file)}</div>
-      <div class="bar"><i style="width:${pct}%"></i></div><div class="muted">${status}</div></div>`;
+      <div class="bar ${cls}"><i style="width:${pct}%"></i></div><div class="muted">${status}</div></div>`;
   }).join('');
   if (jobs.some((j) => j.status === 'uploading')) pollTimer = setTimeout(pollJobs, 1000);
+  else if (jobs.some((j) => j.status === 'processing')) pollTimer = setTimeout(pollJobs, 5000);
 }
 
 boot();

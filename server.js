@@ -216,6 +216,10 @@ app.use((req, res, next) => {
 });
 
 // --- YouTube link ---
+// youtube.readonly is needed to read processing status of uploaded videos.
+const SCOPES = ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly'];
+const canReadStatus = () => String(oauth.credentials?.scope || '').includes('youtube.readonly');
+
 app.get('/auth', (req, res) => {
   const state = crypto.randomBytes(16).toString('hex');
   const ru = redirectUri(req);
@@ -223,7 +227,7 @@ app.get('/auth', (req, res) => {
   res.redirect(oauth.generateAuthUrl({
     access_type: 'offline',
     prompt: 'consent',
-    scope: ['https://www.googleapis.com/auth/youtube.upload'],
+    scope: SCOPES,
     redirect_uri: ru,
     state,
   }));
@@ -253,6 +257,7 @@ app.post('/api/youtube/unlink', (_req, res) => {
 app.get('/api/status', (_req, res) => {
   res.json({
     linked: Boolean(oauth.credentials?.refresh_token || oauth.credentials?.access_token),
+    canReadStatus: canReadStatus(),
     configured: Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET),
     defaultPrivacy: DEFAULT_PRIVACY,
   });
@@ -313,11 +318,61 @@ app.post('/api/upload', async (req, res) => {
       },
       media: { body: fs.createReadStream(target.abs) },
     }, { onUploadProgress: (e) => { job.bytes = e.bytesRead; } });
-    Object.assign(job, { status: 'done', bytes: st.size, videoId: r.data.id });
+    Object.assign(job, { bytes: st.size, videoId: r.data.id });
   } catch (e) {
     Object.assign(job, { status: 'error', error: e.errors?.[0]?.message || e.message });
+    return;
   }
+  trackProcessing(job);
 });
+
+// After upload, YouTube still has to process the video. Poll until it's processed, failed or we give up.
+const POLL_MS = 10e3;
+const POLL_MAX_MS = 3 * 3600e3;
+async function trackProcessing(job) {
+  if (!canReadStatus()) {
+    Object.assign(job, { status: 'uploaded', note: 'Reconnect YouTube to see processing status' });
+    return;
+  }
+  job.status = 'processing';
+  const started = Date.now();
+  while (Date.now() - started < POLL_MAX_MS) {
+    try {
+      const r = await youtube.videos.list({ part: ['status', 'processingDetails'], id: [job.videoId] });
+      const v = r.data.items?.[0];
+      if (!v) {
+        Object.assign(job, { status: 'error', error: 'Video not found on YouTube (deleted?)' });
+        return;
+      }
+      const us = v.status?.uploadStatus;
+      const pd = v.processingDetails || {};
+      const prog = pd.processingProgress || {};
+      job.processing = {
+        partsTotal: Number(prog.partsTotal) || 0,
+        partsProcessed: Number(prog.partsProcessed) || 0,
+        timeLeftMs: prog.timeLeftMs != null ? Number(prog.timeLeftMs) : null,
+      };
+      if (us === 'processed' || pd.processingStatus === 'succeeded') {
+        job.status = 'done';
+        return;
+      }
+      if (['failed', 'rejected', 'deleted'].includes(us) || ['failed', 'terminated'].includes(pd.processingStatus)) {
+        const reason = v.status?.failureReason || v.status?.rejectionReason || pd.processingFailureReason || us || pd.processingStatus;
+        Object.assign(job, { status: 'error', error: `YouTube processing ${us || pd.processingStatus}: ${reason}` });
+        return;
+      }
+    } catch (e) {
+      const msg = e.errors?.[0]?.message || e.message;
+      if (e.code === 403) {
+        Object.assign(job, { status: 'uploaded', note: 'Reconnect YouTube to see processing status' });
+        return;
+      }
+      job.note = `Status check failed, retrying: ${msg}`;
+    }
+    await new Promise((r) => setTimeout(r, POLL_MS));
+  }
+  Object.assign(job, { status: 'uploaded', note: 'Still processing after 3h, check YouTube Studio' });
+}
 
 app.get('/api/jobs', (_req, res) => res.json([...jobs.values()].reverse()));
 
